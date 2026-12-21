@@ -31,5 +31,13 @@
                 android:resource="@xml/stock_radar_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".ui.AppUpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 </manifest>

@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SetupScreen(
                 status = status.value,
+                version = appVersion(),
                 onPinWidget = { pinWidgetToHome() },
                 onRefreshNow = { refreshInForeground() }
             )
@@ -66,6 +67,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun appVersion(): String =
+        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+
     private fun pinWidgetToHome() {
         val manager = AppWidgetManager.getInstance(this)
         val provider = ComponentName(this, StockRadarWidgetReceiver::class.java)
@@ -84,6 +88,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SetupScreen(
     status: String,
+    version: String,
     onPinWidget: () -> Unit,
     onRefreshNow: () -> Unit
 ) {
@@ -138,5 +143,7 @@ private fun SetupScreen(
             Spacer(Modifier.height(16.dp))
             Text(text = status, color = Color(0xFF94A3B8), fontSize = 13.sp)
         }
+        Spacer(Modifier.height(24.dp))
+        Text(text = "เวอร์ชัน $version", color = Color(0xFF475569), fontSize = 12.sp)
     }
 }

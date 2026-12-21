@@ -13,8 +13,22 @@ android {
         applicationId = "com.stockradar.widget"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // Each GitHub Actions run gets a higher version so installs always count as an update.
+        val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = runNumber
+        versionName = "1.1.$runNumber"
+    }
+
+    // A fixed signing key, so every new APK can be installed over the previous one.
+    // Debug-only key (like Android's standard debug.keystore); not for Play Store releases.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore.p12")
+            storeType = "pkcs12"
+            storePassword = "android"
+            keyAlias = "stockradar"
+            keyPassword = "android"
+        }
     }
 
     buildFeatures {

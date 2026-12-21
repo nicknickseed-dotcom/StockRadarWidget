@@ -1,7 +1,15 @@
 package com.stockradar.widget
 
 import android.appwidget.AppWidgetManager
+import android.Manifest
 import android.annotation.SuppressLint
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextButton
+import com.stockradar.widget.notify.BreakoutNotifier
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -42,6 +50,13 @@ class MainActivity : ComponentActivity() {
 
     private val status = mutableStateOf("")
     private val backgroundAllowed = mutableStateOf(false)
+    private val alertsOn = mutableStateOf(false)
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) BreakoutNotifier.setEnabled(this, true)
+            refreshAlertState()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,11 +69,41 @@ class MainActivity : ComponentActivity() {
                 backgroundAllowed = backgroundAllowed.value,
                 onAllowBackground = { requestBackgroundUpdates() },
                 onOpenAppSettings = { openAppSettings() },
+                alertsOn = alertsOn.value,
+                onToggleAlerts = { on -> toggleAlerts(on) },
+                onTestAlert = { testAlert() },
                 onPinWidget = { pinWidgetToHome() },
                 onRefreshNow = { refreshInForeground() }
             )
         }
         refreshInForeground()
+        if (BreakoutNotifier.isEnabled(this) && !BreakoutNotifier.hasPermission(this)) {
+            askNotificationPermission()
+        }
+    }
+
+    private fun refreshAlertState() {
+        alertsOn.value = BreakoutNotifier.isEnabled(this) && BreakoutNotifier.hasPermission(this)
+    }
+
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun toggleAlerts(on: Boolean) {
+        BreakoutNotifier.setEnabled(this, on)
+        if (on && !BreakoutNotifier.hasPermission(this)) askNotificationPermission()
+        refreshAlertState()
+    }
+
+    private fun testAlert() {
+        if (!BreakoutNotifier.hasPermission(this)) {
+            askNotificationPermission()
+            return
+        }
+        BreakoutNotifier.sendTest(this, null)
     }
 
     // Fetch while the app is on screen, so OEM background-network limits don't apply.
@@ -79,6 +124,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         backgroundAllowed.value = isIgnoringBatteryOptimizations()
+        refreshAlertState()
     }
 
     private fun isIgnoringBatteryOptimizations(): Boolean =
@@ -129,6 +175,9 @@ private fun SetupScreen(
     backgroundAllowed: Boolean,
     onAllowBackground: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    alertsOn: Boolean,
+    onToggleAlerts: (Boolean) -> Unit,
+    onTestAlert: () -> Unit,
     onPinWidget: () -> Unit,
     onRefreshNow: () -> Unit
 ) {
@@ -207,6 +256,33 @@ private fun SetupScreen(
             ) {
                 Text("อนุญาตให้อัปเดตราคาเบื้องหลัง", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "🔔 แจ้งเตือนหุ้นทะลุแนวต้าน",
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "เมื่อราคาปิดเหนือราคาสูงสุด 20 วันก่อนหน้า (ตัวละครั้งต่อวัน)",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+            }
+            Switch(
+                checked = alertsOn,
+                onCheckedChange = onToggleAlerts,
+                colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF10B981))
+            )
+        }
+        TextButton(onClick = onTestAlert) {
+            Text("ส่งแจ้งเตือนทดสอบ", color = Color(0xFF38BDF8), fontSize = 13.sp)
         }
         if (status.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))

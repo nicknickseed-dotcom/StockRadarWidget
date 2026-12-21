@@ -65,7 +65,9 @@ object StockScreener {
             reasonTh = reasonTh,
             rsi14 = (rsi14 * 10.0).roundToInt() / 10.0,
             name = name,
-            spark = closes.takeLast(30)
+            spark = closes.takeLast(30),
+            resistance = (high20Prev * 100.0).roundToInt() / 100.0,
+            isBreakout = current > high20Prev
         )
     }
 

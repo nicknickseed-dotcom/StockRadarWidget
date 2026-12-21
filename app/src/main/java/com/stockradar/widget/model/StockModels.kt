@@ -30,7 +30,9 @@ data class StockPick(
     val reasonTh: String,
     val rsi14: Double,
     val name: String = "",                  // short company name
-    val spark: List<Double> = emptyList()   // last ~30 closes for the mini chart
+    val spark: List<Double> = emptyList(),  // last ~30 closes for the mini chart
+    val resistance: Double = 0.0,           // highest close of the previous 20 sessions
+    val isBreakout: Boolean = false         // latest price closed above that resistance
 )
 
 @Serializable

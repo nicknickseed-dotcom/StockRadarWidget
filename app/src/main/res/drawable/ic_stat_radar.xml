@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon: a rising line breaking through a dashed resistance level -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M3,18 L8,13 L12,15 L20,6" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M15,5 L21,5 L21,11 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,9.2h3v1.6h-3z M8,9.2h3v1.6h-3z" />
+</vector>

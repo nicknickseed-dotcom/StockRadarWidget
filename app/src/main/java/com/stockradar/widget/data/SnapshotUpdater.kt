@@ -8,6 +8,7 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.appwidget.updateAll
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.stockradar.widget.model.WidgetSnapshot
+import com.stockradar.widget.notify.BreakoutNotifier
 import com.stockradar.widget.ui.StockRadarWidget
 import com.stockradar.widget.worker.StockSyncWorker
 import kotlinx.serialization.json.Json
@@ -48,6 +49,9 @@ object SnapshotUpdater {
             }
         }
         StockRadarWidget().updateAll(appContext)
+        if (!fresh.isSampleFallback) {
+            runCatching { BreakoutNotifier.check(appContext, fresh.picks) }
+        }
         return fresh
     }
 }

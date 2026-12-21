@@ -10,6 +10,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextButton
 import com.stockradar.widget.notify.BreakoutNotifier
+import com.stockradar.widget.notify.DividendNotifier
 import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
@@ -51,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private val status = mutableStateOf("")
     private val backgroundAllowed = mutableStateOf(false)
     private val alertsOn = mutableStateOf(false)
+    private val dividendAlertsOn = mutableStateOf(false)
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -72,6 +74,8 @@ class MainActivity : ComponentActivity() {
                 alertsOn = alertsOn.value,
                 onToggleAlerts = { on -> toggleAlerts(on) },
                 onTestAlert = { testAlert() },
+                dividendAlertsOn = dividendAlertsOn.value,
+                onToggleDividendAlerts = { on -> toggleDividendAlerts(on) },
                 onPinWidget = { pinWidgetToHome() },
                 onRefreshNow = { refreshInForeground() }
             )
@@ -83,7 +87,16 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshAlertState() {
-        alertsOn.value = BreakoutNotifier.isEnabled(this) && BreakoutNotifier.hasPermission(this)
+        val permitted = BreakoutNotifier.hasPermission(this)
+        alertsOn.value = BreakoutNotifier.isEnabled(this) && permitted
+        dividendAlertsOn.value = DividendNotifier.isEnabled(this) && permitted
+    }
+
+    private fun toggleDividendAlerts(on: Boolean) {
+        DividendNotifier.setEnabled(this, on)
+        if (on && !BreakoutNotifier.hasPermission(this)) askNotificationPermission()
+        refreshAlertState()
+        if (on) refreshInForeground()   // check right away against current yields
     }
 
     private fun askNotificationPermission() {
@@ -104,6 +117,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         BreakoutNotifier.sendTest(this, null)
+        if (DividendNotifier.isEnabled(this)) DividendNotifier.sendTest(this)
     }
 
     // Fetch while the app is on screen, so OEM background-network limits don't apply.
@@ -178,6 +192,8 @@ private fun SetupScreen(
     alertsOn: Boolean,
     onToggleAlerts: (Boolean) -> Unit,
     onTestAlert: () -> Unit,
+    dividendAlertsOn: Boolean,
+    onToggleDividendAlerts: (Boolean) -> Unit,
     onPinWidget: () -> Unit,
     onRefreshNow: () -> Unit
 ) {
@@ -279,6 +295,30 @@ private fun SetupScreen(
                 checked = alertsOn,
                 onCheckedChange = onToggleAlerts,
                 colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF10B981))
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "💰 แจ้งเตือนปันผลเกิน 5%",
+                    color = Color(0xFFF8FAFC),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "เมื่ออัตราปันผลย้อนหลัง 12 เดือนขึ้นถึง 5% (แจ้งอีกครั้งเมื่อหลุดแล้วกลับมาเกิน)",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+            }
+            Switch(
+                checked = dividendAlertsOn,
+                onCheckedChange = onToggleDividendAlerts,
+                colors = SwitchDefaults.colors(checkedTrackColor = Color(0xFF38BDF8))
             )
         }
         TextButton(onClick = onTestAlert) {

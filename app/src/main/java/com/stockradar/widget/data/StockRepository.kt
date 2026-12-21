@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit
 data class WatchlistEntry(
     val ticker: String,
     val market: Market,
+    val name: String,
     val highDividendHint: Boolean = false
 )
 
@@ -45,19 +46,41 @@ class StockRepository {
         // ปรับเพิ่ม/ลดรายชื่อหุ้นไทย (.BK) และหุ้นสหรัฐฯ ได้ตรงนี้
         val DEFAULT_WATCHLIST = listOf(
             // หุ้นไทย (SET)
-            WatchlistEntry("ADVANC.BK", Market.TH, highDividendHint = true),
-            WatchlistEntry("BDMS.BK", Market.TH),
-            WatchlistEntry("PTT.BK", Market.TH, highDividendHint = true),
-            WatchlistEntry("CPALL.BK", Market.TH),
-            WatchlistEntry("KBANK.BK", Market.TH, highDividendHint = true),
-            WatchlistEntry("DELTA.BK", Market.TH),
+            WatchlistEntry("ADVANC.BK", Market.TH, "AIS", highDividendHint = true),
+            WatchlistEntry("BDMS.BK", Market.TH, "กรุงเทพดุสิตเวชการ"),
+            WatchlistEntry("BH.BK", Market.TH, "บำรุงราษฎร์"),
+            WatchlistEntry("PTT.BK", Market.TH, "ปตท.", highDividendHint = true),
+            WatchlistEntry("GULF.BK", Market.TH, "กัลฟ์ ดีเวลลอปเมนท์"),
+            WatchlistEntry("CPALL.BK", Market.TH, "ซีพี ออลล์"),
+            WatchlistEntry("CPN.BK", Market.TH, "เซ็นทรัลพัฒนา"),
+            WatchlistEntry("CRC.BK", Market.TH, "เซ็นทรัล รีเทล"),
+            WatchlistEntry("KBANK.BK", Market.TH, "กสิกรไทย", highDividendHint = true),
+            WatchlistEntry("SCB.BK", Market.TH, "เอสซีบี เอกซ์", highDividendHint = true),
+            WatchlistEntry("BBL.BK", Market.TH, "ธนาคารกรุงเทพ", highDividendHint = true),
+            WatchlistEntry("KTB.BK", Market.TH, "กรุงไทย", highDividendHint = true),
+            WatchlistEntry("TISCO.BK", Market.TH, "ทิสโก้", highDividendHint = true),
+            WatchlistEntry("DELTA.BK", Market.TH, "เดลต้า อีเลคโทรนิคส์"),
+            WatchlistEntry("AOT.BK", Market.TH, "ท่าอากาศยานไทย"),
+            WatchlistEntry("SCC.BK", Market.TH, "ปูนซิเมนต์ไทย", highDividendHint = true),
+            WatchlistEntry("TRUE.BK", Market.TH, "ทรู คอร์ปอเรชั่น"),
+            WatchlistEntry("MINT.BK", Market.TH, "ไมเนอร์ อินเตอร์"),
             // หุ้นสหรัฐฯ (US)
-            WatchlistEntry("NVDA", Market.US),
-            WatchlistEntry("MSFT", Market.US),
-            WatchlistEntry("AAPL", Market.US),
-            WatchlistEntry("AVGO", Market.US),
-            WatchlistEntry("AMZN", Market.US),
-            WatchlistEntry("GOOGL", Market.US)
+            WatchlistEntry("NVDA", Market.US, "NVIDIA"),
+            WatchlistEntry("MSFT", Market.US, "Microsoft"),
+            WatchlistEntry("AAPL", Market.US, "Apple"),
+            WatchlistEntry("GOOGL", Market.US, "Alphabet"),
+            WatchlistEntry("AMZN", Market.US, "Amazon"),
+            WatchlistEntry("META", Market.US, "Meta"),
+            WatchlistEntry("AVGO", Market.US, "Broadcom"),
+            WatchlistEntry("TSM", Market.US, "TSMC"),
+            WatchlistEntry("AMD", Market.US, "AMD"),
+            WatchlistEntry("TSLA", Market.US, "Tesla"),
+            WatchlistEntry("PLTR", Market.US, "Palantir"),
+            WatchlistEntry("NFLX", Market.US, "Netflix"),
+            WatchlistEntry("LLY", Market.US, "Eli Lilly"),
+            WatchlistEntry("COST", Market.US, "Costco"),
+            WatchlistEntry("JPM", Market.US, "JPMorgan"),
+            WatchlistEntry("V", Market.US, "Visa")
         )
     }
 
@@ -135,16 +158,17 @@ class StockRepository {
                 ticker = entry.ticker,
                 market = entry.market,
                 closes = closes,
-                highDividendHint = entry.highDividendHint
+                highDividendHint = entry.highDividendHint,
+                name = entry.name
             )
         }
     }
 
     private fun sampleFallback(): List<StockPick> = listOf(
-        StockPick("NVDA", "NVDA", Market.US, 138.40, "$", 3.42, 94, SignalType.BREAKOUT, "ทะลุแนวต้าน 20 วัน • โมเมนตัมเด่น", 62.4),
-        StockPick("ADVANC.BK", "ADVANC", Market.TH, 288.00, "฿", 1.77, 91, SignalType.MOMENTUM, "แนวโน้มขาขึ้น • ยืนเหนือ MA20/MA50", 58.1),
-        StockPick("MSFT", "MSFT", Market.US, 428.15, "$", 1.18, 88, SignalType.VALUE, "ย่อแตะแนวรับ • RSI โซนน่าสะสม", 46.8),
-        StockPick("BDMS.BK", "BDMS", Market.TH, 26.25, "฿", 2.94, 86, SignalType.VALUE, "ย่อแตะแนวรับ • RSI โซนน่าสะสม", 44.2),
-        StockPick("PTT.BK", "PTT", Market.TH, 33.75, "฿", 0.75, 83, SignalType.DIVIDEND, "หุ้นปันผลเด่น • ราคาทรงตัวแข็งแกร่ง", 49.5)
+        StockPick("NVDA", "NVDA", Market.US, 138.40, "$", 3.42, 94, SignalType.BREAKOUT, "ทะลุแนวต้าน 20 วัน • โมเมนตัมเด่น", 62.4, "NVIDIA"),
+        StockPick("ADVANC.BK", "ADVANC", Market.TH, 288.00, "฿", 1.77, 91, SignalType.MOMENTUM, "แนวโน้มขาขึ้น • ยืนเหนือ MA20/MA50", 58.1, "AIS"),
+        StockPick("MSFT", "MSFT", Market.US, 428.15, "$", 1.18, 88, SignalType.VALUE, "ย่อแตะแนวรับ • RSI โซนน่าสะสม", 46.8, "Microsoft"),
+        StockPick("BDMS.BK", "BDMS", Market.TH, 26.25, "฿", 2.94, 86, SignalType.VALUE, "ย่อแตะแนวรับ • RSI โซนน่าสะสม", 44.2, "กรุงเทพดุสิตเวชการ"),
+        StockPick("PTT.BK", "PTT", Market.TH, 33.75, "฿", 0.75, 83, SignalType.DIVIDEND, "หุ้นปันผลเด่น • ราคาทรงตัวแข็งแกร่ง", 49.5, "ปตท.")
     )
 }

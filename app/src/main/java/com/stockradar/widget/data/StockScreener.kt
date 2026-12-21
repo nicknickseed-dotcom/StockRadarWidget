@@ -15,7 +15,8 @@ object StockScreener {
         ticker: String,
         market: Market,
         closes: List<Double>,
-        highDividendHint: Boolean = false
+        highDividendHint: Boolean = false,
+        name: String = ""
     ): StockPick? {
         if (closes.size < 21) return null
 
@@ -62,7 +63,9 @@ object StockScreener {
             score = clampedScore,
             signal = signal,
             reasonTh = reasonTh,
-            rsi14 = (rsi14 * 10.0).roundToInt() / 10.0
+            rsi14 = (rsi14 * 10.0).roundToInt() / 10.0,
+            name = name,
+            spark = closes.takeLast(30)
         )
     }
 

@@ -28,7 +28,9 @@ data class StockPick(
     val score: Int,              // 0..100 Radar Score
     val signal: SignalType,
     val reasonTh: String,
-    val rsi14: Double
+    val rsi14: Double,
+    val name: String = "",                  // short company name
+    val spark: List<Double> = emptyList()   // last ~30 closes for the mini chart
 )
 
 @Serializable

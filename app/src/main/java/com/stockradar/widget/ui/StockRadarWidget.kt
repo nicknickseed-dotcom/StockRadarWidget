@@ -1,37 +1,51 @@
 package com.stockradar.widget.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.lazy.LazyColumn
+import androidx.glance.appwidget.lazy.itemsIndexed
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import com.stockradar.widget.MainActivity
 import com.stockradar.widget.model.Market
 import com.stockradar.widget.model.SignalType
 import com.stockradar.widget.model.StockPick
@@ -49,6 +63,7 @@ class StockRadarWidget : GlanceAppWidget() {
         private val COMPACT = DpSize(140.dp, 140.dp)
         private val MEDIUM = DpSize(270.dp, 150.dp)
         private val EXPANDED = DpSize(270.dp, 280.dp)
+        private val json = Json { ignoreUnknownKeys = true }
     }
 
     override val sizeMode = SizeMode.Responsive(setOf(COMPACT, MEDIUM, EXPANDED))
@@ -61,7 +76,7 @@ class StockRadarWidget : GlanceAppWidget() {
             val selectedMarket = runCatching { Market.valueOf(selectedMarketName) }.getOrDefault(Market.ALL)
 
             val snapshot = rawJson?.let {
-                runCatching { Json.decodeFromString<WidgetSnapshot>(it) }.getOrNull()
+                runCatching { json.decodeFromString(WidgetSnapshot.serializer(), it) }.getOrNull()
             } ?: WidgetSnapshot()
 
             val filtered = when (selectedMarket) {
@@ -71,214 +86,211 @@ class StockRadarWidget : GlanceAppWidget() {
 
             val size = LocalSize.current
             when {
-                size.width < 220.dp -> CompactLayout(filtered.firstOrNull(), snapshot.updatedAtLabel)
-                size.height < 230.dp -> MediumLayout(filtered.take(3), selectedMarket, snapshot.updatedAtLabel, snapshot.errorMessage)
-                else -> ExpandedLayout(filtered.take(4), selectedMarket, snapshot.updatedAtLabel, snapshot.isSampleFallback, snapshot.errorMessage)
+                size.width < 220.dp -> CompactLayout(filtered.firstOrNull(), snapshot, size.width)
+                else -> ListLayout(
+                    picks = filtered,
+                    selectedMarket = selectedMarket,
+                    snapshot = snapshot,
+                    showSpotlight = size.height >= 230.dp,
+                    widgetWidth = size.width
+                )
             }
         }
     }
 
+    // ---------------------------------------------------------------- layouts
+
     @Composable
-    private fun CompactLayout(topPick: StockPick?, updatedAt: String) {
+    private fun CompactLayout(top: StockPick?, snapshot: WidgetSnapshot, widgetWidth: Dp) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(StockWidgetColors.background)
                 .cornerRadius(24.dp)
                 .padding(14.dp)
-                .clickable(actionRunCallback<RefreshStocksAction>()),
-            verticalAlignment = Alignment.Vertical.CenterVertically
+                .clickable(actionStartActivity<MainActivity>())
         ) {
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Vertical.CenterVertically
             ) {
                 Text(
-                    text = "● TOP PICK",
-                    style = TextStyle(
-                        color = StockWidgetColors.emerald,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    text = "◉ TOP PICK",
+                    style = TextStyle(color = StockWidgetColors.emerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 )
                 Spacer(GlanceModifier.defaultWeight())
-                if (topPick != null) {
-                    ScorePill(topPick.score)
-                }
+                if (top != null) ScorePill(top.score)
             }
-            Spacer(GlanceModifier.height(8.dp))
-            if (topPick == null) {
+            Spacer(GlanceModifier.height(6.dp))
+            if (top == null) {
                 Text(
-                    text = "แตะเพื่อโหลดหุ้น",
+                    text = "แตะเพื่อเปิดแอปและโหลดราคา",
                     style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 12.sp)
                 )
             } else {
-                Text(
-                    text = topPick.displaySymbol,
-                    style = TextStyle(
-                        color = StockWidgetColors.textPrimary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
+                Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+                    Text(
+                        text = top.displaySymbol,
+                        style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     )
-                )
+                    Spacer(GlanceModifier.width(4.dp))
+                    Text(text = flag(top.market), style = TextStyle(fontSize = 11.sp))
+                }
                 Text(
-                    text = "${topPick.currency}${format2(topPick.price)} (${formatPct(topPick.changePct)})",
-                    style = TextStyle(
-                        color = if (topPick.changePct >= 0) StockWidgetColors.emerald else StockWidgetColors.negativeRed,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    text = top.name.ifEmpty { top.signal.badge },
+                    style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp),
+                    maxLines = 1
                 )
                 Spacer(GlanceModifier.height(6.dp))
-                SignalBadge(topPick.signal)
+                SparkImage(top.spark, widgetWidth - 28.dp, 30.dp)
+                Spacer(GlanceModifier.height(6.dp))
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Vertical.CenterVertically
+                ) {
+                    Text(
+                        text = price(top),
+                        style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(GlanceModifier.defaultWeight())
+                    ChangePill(top.changePct)
+                }
             }
             Spacer(GlanceModifier.defaultWeight())
             Text(
-                text = "อัปเดต $updatedAt",
-                style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp)
+                text = statusLine(snapshot),
+                style = TextStyle(color = StockWidgetColors.textMuted, fontSize = 9.sp),
+                maxLines = 1
             )
         }
     }
 
     @Composable
-    private fun MediumLayout(
+    private fun ListLayout(
         picks: List<StockPick>,
         selectedMarket: Market,
-        updatedAt: String,
-        error: String?
-    ) {
-        Column(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .background(StockWidgetColors.background)
-                .cornerRadius(26.dp)
-                .padding(12.dp)
-        ) {
-            HeaderBar(selectedMarket = selectedMarket, subtitle = error?.let { "⚠ $it" })
-            Spacer(GlanceModifier.height(8.dp))
-            if (picks.isEmpty()) {
-                EmptyState()
-            } else {
-                picks.forEachIndexed { idx, stock ->
-                    StockRowItem(stock)
-                    if (idx < picks.lastIndex) Spacer(GlanceModifier.height(6.dp))
-                }
-            }
-        }
-    }
-
-    @Composable
-    private fun ExpandedLayout(
-        picks: List<StockPick>,
-        selectedMarket: Market,
-        updatedAt: String,
-        isSample: Boolean,
-        error: String?
+        snapshot: WidgetSnapshot,
+        showSpotlight: Boolean,
+        widgetWidth: Dp
     ) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .background(StockWidgetColors.background)
                 .cornerRadius(28.dp)
-                .padding(14.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp)
         ) {
-            HeaderBar(
-                selectedMarket = selectedMarket,
-                subtitle = when {
-                    isSample -> "โหมดตัวอย่าง • ${error ?: updatedAt}"
-                    error != null -> "⚠ ราคาเก่า • $error"
-                    else -> "อัปเดต $updatedAt"
-                }
-            )
-            Spacer(GlanceModifier.height(10.dp))
+            HeaderBar(statusLine(snapshot), picks.size)
+            Spacer(GlanceModifier.height(8.dp))
+            MarketTabs(selectedMarket)
+            Spacer(GlanceModifier.height(8.dp))
 
             if (picks.isEmpty()) {
                 EmptyState()
             } else {
-                // #1 Spotlight Pick
-                SpotlightCard(picks.first())
-                Spacer(GlanceModifier.height(8.dp))
-                // Remaining Picks
-                picks.drop(1).forEachIndexed { idx, stock ->
-                    StockRowItem(stock)
-                    if (idx < picks.size - 2) Spacer(GlanceModifier.height(6.dp))
+                val rest = if (showSpotlight) picks.drop(1) else picks
+                LazyColumn(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
+                    if (showSpotlight) {
+                        item(itemId = -1L) {
+                            Column(modifier = GlanceModifier.fillMaxWidth()) {
+                                SpotlightCard(picks.first(), widgetWidth - 24.dp - 24.dp)
+                                Spacer(GlanceModifier.height(6.dp))
+                            }
+                        }
+                    }
+                    itemsIndexed(rest, itemId = { _, s -> s.ticker.hashCode().toLong() }) { idx, stock ->
+                        Column(modifier = GlanceModifier.fillMaxWidth()) {
+                            StockRow(stock, rank = idx + if (showSpotlight) 2 else 1)
+                            Spacer(GlanceModifier.height(6.dp))
+                        }
+                    }
                 }
             }
         }
     }
 
+    // ---------------------------------------------------------------- pieces
+
     @Composable
-    private fun HeaderBar(selectedMarket: Market, subtitle: String?) {
+    private fun HeaderBar(subtitle: String, count: Int) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = "● STOCK RADAR",
-                    style = TextStyle(
-                        color = StockWidgetColors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                if (subtitle != null) {
+            Column(
+                modifier = GlanceModifier.defaultWeight().clickable(actionStartActivity<MainActivity>())
+            ) {
+                Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                     Text(
-                        text = subtitle,
-                        style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp),
-                        maxLines = 1
+                        text = "◉",
+                        style = TextStyle(color = StockWidgetColors.emerald, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(GlanceModifier.width(5.dp))
+                    Text(
+                        text = "Stock Radar",
+                        style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(GlanceModifier.width(6.dp))
+                    Text(
+                        text = "$count หุ้น",
+                        style = TextStyle(color = StockWidgetColors.textMuted, fontSize = 10.sp)
                     )
                 }
+                Text(
+                    text = subtitle,
+                    style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp),
+                    maxLines = 1
+                )
             }
-            Spacer(GlanceModifier.defaultWeight())
-            MarketFilterBar(selectedMarket)
-            Spacer(GlanceModifier.width(6.dp))
             Box(
                 modifier = GlanceModifier
+                    .size(32.dp)
                     .background(StockWidgetColors.tabContainer)
-                    .cornerRadius(12.dp)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .cornerRadius(16.dp)
                     .clickable(actionRunCallback<RefreshStocksAction>()),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "↻",
-                    style = TextStyle(
-                        color = StockWidgetColors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 )
             }
         }
     }
 
     @Composable
-    private fun MarketFilterBar(selected: Market) {
+    private fun MarketTabs(selected: Market) {
         Row(
             modifier = GlanceModifier
+                .fillMaxWidth()
                 .background(StockWidgetColors.tabContainer)
                 .cornerRadius(14.dp)
-                .padding(2.dp)
+                .padding(3.dp)
         ) {
             Market.entries.forEach { market ->
                 val active = market == selected
                 Box(
                     modifier = GlanceModifier
+                        .defaultWeight()
                         .background(if (active) StockWidgetColors.emerald else StockWidgetColors.tabContainer)
-                        .cornerRadius(12.dp)
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .cornerRadius(11.dp)
+                        .padding(vertical = 5.dp)
                         .clickable(
                             actionRunCallback<SelectMarketAction>(
                                 actionParametersOf(PARAM_MARKET to market.name)
                             )
-                        )
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = market.labelTh,
+                        text = when (market) {
+                            Market.ALL -> "ทั้งหมด"
+                            Market.TH -> "🇹🇭 ไทย"
+                            Market.US -> "🇺🇸 US"
+                        },
                         style = TextStyle(
                             color = if (active) StockWidgetColors.darkOnAccent else StockWidgetColors.textSecondary,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         )
                     )
@@ -288,13 +300,14 @@ class StockRadarWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun SpotlightCard(stock: StockPick) {
+    private fun SpotlightCard(stock: StockPick, chartWidth: Dp) {
         Column(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .background(StockWidgetColors.spotlightBg)
-                .cornerRadius(18.dp)
+                .cornerRadius(20.dp)
                 .padding(12.dp)
+                .clickable(actionStartActivity(quoteIntent(stock)))
         ) {
             Row(
                 modifier = GlanceModifier.fillMaxWidth(),
@@ -303,114 +316,182 @@ class StockRadarWidget : GlanceAppWidget() {
                 Box(
                     modifier = GlanceModifier
                         .background(StockWidgetColors.emerald)
-                        .cornerRadius(6.dp)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .cornerRadius(8.dp)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "#1 เด่นสุด",
-                        style = TextStyle(
-                            color = StockWidgetColors.darkOnAccent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        style = TextStyle(color = StockWidgetColors.darkOnAccent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     )
                 }
                 Spacer(GlanceModifier.width(6.dp))
-                Text(
-                    text = "${stock.displaySymbol} (${stock.market.name})",
-                    style = TextStyle(
-                        color = StockWidgetColors.textPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
+                SignalBadge(stock.signal)
                 Spacer(GlanceModifier.defaultWeight())
                 ScorePill(stock.score)
             }
-            Spacer(GlanceModifier.height(4.dp))
+            Spacer(GlanceModifier.height(8.dp))
+            Row(
+                modifier = GlanceModifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Vertical.CenterVertically
+            ) {
+                Column(modifier = GlanceModifier.defaultWeight()) {
+                    Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+                        Text(
+                            text = stock.displaySymbol,
+                            style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(GlanceModifier.width(5.dp))
+                        Text(text = flag(stock.market), style = TextStyle(fontSize = 12.sp))
+                    }
+                    Text(
+                        text = stock.name,
+                        style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 11.sp),
+                        maxLines = 1
+                    )
+                }
+                Column(horizontalAlignment = Alignment.Horizontal.End) {
+                    Text(
+                        text = price(stock),
+                        style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    )
+                    Spacer(GlanceModifier.height(2.dp))
+                    ChangePill(stock.changePct)
+                }
+            }
+            Spacer(GlanceModifier.height(8.dp))
+            SparkImage(stock.spark, chartWidth, 42.dp)
+            Spacer(GlanceModifier.height(6.dp))
             Text(
                 text = stock.reasonTh,
                 style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 11.sp),
                 maxLines = 1
             )
-            Spacer(GlanceModifier.height(6.dp))
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Vertical.CenterVertically
-            ) {
-                Text(
-                    text = "${stock.currency}${format2(stock.price)}",
-                    style = TextStyle(
-                        color = StockWidgetColors.textPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Spacer(GlanceModifier.width(8.dp))
-                Text(
-                    text = formatPct(stock.changePct),
-                    style = TextStyle(
-                        color = if (stock.changePct >= 0) StockWidgetColors.emerald else StockWidgetColors.negativeRed,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-                Spacer(GlanceModifier.defaultWeight())
-                SignalBadge(stock.signal)
-            }
         }
     }
 
     @Composable
-    private fun StockRowItem(stock: StockPick) {
+    private fun StockRow(stock: StockPick, rank: Int) {
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .background(StockWidgetColors.cardSurface)
                 .cornerRadius(16.dp)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .clickable(actionStartActivity(quoteIntent(stock))),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
+            ScoreTile(stock.score)
+            Spacer(GlanceModifier.width(9.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                     Text(
                         text = stock.displaySymbol,
-                        style = TextStyle(
-                            color = StockWidgetColors.textPrimary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     )
-                    Spacer(GlanceModifier.width(5.dp))
-                    SignalBadge(stock.signal)
+                    Spacer(GlanceModifier.width(4.dp))
+                    Text(text = flag(stock.market), style = TextStyle(fontSize = 10.sp))
+                    Spacer(GlanceModifier.width(4.dp))
+                    Text(
+                        text = "#$rank",
+                        style = TextStyle(color = StockWidgetColors.textMuted, fontSize = 9.sp)
+                    )
                 }
-                Text(
-                    text = stock.reasonTh,
-                    style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp),
-                    maxLines = 1
-                )
+                Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
+                    SignalBadge(stock.signal)
+                    Spacer(GlanceModifier.width(4.dp))
+                    Text(
+                        text = stock.name,
+                        style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp),
+                        maxLines = 1
+                    )
+                }
             }
             Spacer(GlanceModifier.width(6.dp))
-            ScorePill(stock.score)
+            SparkImage(stock.spark, 52.dp, 24.dp)
             Spacer(GlanceModifier.width(8.dp))
             Column(horizontalAlignment = Alignment.Horizontal.End) {
                 Text(
-                    text = "${stock.currency}${format2(stock.price)}",
-                    style = TextStyle(
-                        color = StockWidgetColors.textPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    text = price(stock),
+                    style = TextStyle(color = StockWidgetColors.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 )
-                Text(
-                    text = formatPct(stock.changePct),
-                    style = TextStyle(
-                        color = if (stock.changePct >= 0) StockWidgetColors.emerald else StockWidgetColors.negativeRed,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
+                Spacer(GlanceModifier.height(2.dp))
+                ChangePill(stock.changePct)
             }
+        }
+    }
+
+    @Composable
+    private fun SparkImage(values: List<Double>, width: Dp, height: Dp) {
+        if (values.size < 2 || width < 8.dp) {
+            Spacer(GlanceModifier.size(if (width < 0.dp) 0.dp else width, height))
+            return
+        }
+        val density = LocalContext.current.resources.displayMetrics.density
+        val up = values.last() >= values.first()
+        val bitmap = Sparkline.render(
+            values = values,
+            widthPx = (width.value * density).toInt(),
+            heightPx = (height.value * density).toInt(),
+            color = if (up) StockWidgetColors.SPARK_UP else StockWidgetColors.SPARK_DOWN
+        )
+        Image(
+            provider = ImageProvider(bitmap),
+            contentDescription = if (up) "แนวโน้ม 30 วันขึ้น" else "แนวโน้ม 30 วันลง",
+            modifier = GlanceModifier.size(width, height),
+            contentScale = ContentScale.FillBounds
+        )
+    }
+
+    @Composable
+    private fun ScoreTile(score: Int) {
+        val (bg, fg) = scoreColors(score)
+        Box(
+            modifier = GlanceModifier
+                .size(36.dp)
+                .background(bg)
+                .cornerRadius(12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "$score",
+                style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            )
+        }
+    }
+
+    @Composable
+    private fun ScorePill(score: Int) {
+        val (bg, fg) = scoreColors(score)
+        Box(
+            modifier = GlanceModifier
+                .background(bg)
+                .cornerRadius(8.dp)
+                .padding(horizontal = 7.dp, vertical = 2.dp)
+        ) {
+            Text(
+                text = "★ $score",
+                style = TextStyle(color = fg, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            )
+        }
+    }
+
+    @Composable
+    private fun ChangePill(changePct: Double) {
+        val up = changePct >= 0
+        Box(
+            modifier = GlanceModifier
+                .background(if (up) StockWidgetColors.emeraldSoft else StockWidgetColors.redSoft)
+                .cornerRadius(7.dp)
+                .padding(horizontal = 6.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = (if (up) "▲ " else "▼ ") + String.format(Locale.US, "%.2f%%", kotlin.math.abs(changePct)),
+                style = TextStyle(
+                    color = if (up) StockWidgetColors.emerald else StockWidgetColors.negativeRed,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
         }
     }
 
@@ -430,26 +511,7 @@ class StockRadarWidget : GlanceAppWidget() {
         ) {
             Text(
                 text = signal.badge,
-                style = TextStyle(color = fg, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            )
-        }
-    }
-
-    @Composable
-    private fun ScorePill(score: Int) {
-        Box(
-            modifier = GlanceModifier
-                .background(StockWidgetColors.emeraldSoft)
-                .cornerRadius(8.dp)
-                .padding(horizontal = 6.dp, vertical = 2.dp)
-        ) {
-            Text(
-                text = "★$score",
-                style = TextStyle(
-                    color = StockWidgetColors.emerald,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                style = TextStyle(color = fg, fontSize = 8.sp, fontWeight = FontWeight.Bold)
             )
         }
     }
@@ -459,17 +521,35 @@ class StockRadarWidget : GlanceAppWidget() {
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .clickable(actionRunCallback<RefreshStocksAction>()),
+                .clickable(actionStartActivity<MainActivity>()),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "แตะเพื่อโหลดรายการหุ้นล่าสุด",
+                text = "แตะเพื่อเปิดแอปและโหลดราคาล่าสุด",
                 style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 12.sp)
             )
         }
     }
 
-    private fun format2(value: Double): String = String.format(Locale.US, "%.2f", value)
-    private fun formatPct(value: Double): String =
-        (if (value >= 0) "+" else "") + String.format(Locale.US, "%.2f%%", value)
+    // ---------------------------------------------------------------- helpers
+
+    private fun scoreColors(score: Int): Pair<ColorProvider, ColorProvider> = when {
+        score >= 85 -> StockWidgetColors.emeraldSoft to StockWidgetColors.emerald
+        score >= 70 -> StockWidgetColors.skySoft to StockWidgetColors.skyText
+        else -> StockWidgetColors.amberSoft to StockWidgetColors.amberText
+    }
+
+    private fun statusLine(snapshot: WidgetSnapshot): String = when {
+        snapshot.isSampleFallback -> "โหมดตัวอย่าง • ${snapshot.errorMessage ?: snapshot.updatedAtLabel}"
+        snapshot.errorMessage != null -> "⚠ ราคาล่าสุด ${snapshot.updatedAtLabel} • ${snapshot.errorMessage}"
+        else -> "อัปเดต ${snapshot.updatedAtLabel}"
+    }
+
+    private fun flag(market: Market): String = if (market == Market.TH) "🇹🇭" else "🇺🇸"
+
+    private fun price(stock: StockPick): String =
+        stock.currency + String.format(Locale.US, "%,.2f", stock.price)
+
+    private fun quoteIntent(stock: StockPick): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://finance.yahoo.com/quote/${stock.ticker}"))
 }

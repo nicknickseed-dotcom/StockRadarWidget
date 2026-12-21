@@ -6,7 +6,8 @@ import kotlinx.serialization.Serializable
 enum class Market(val labelTh: String) {
     ALL("ทั้งหมด"),
     TH("ไทย"),
-    US("US")
+    US("US"),
+    DIV("ปันผล")   // widget view: all stocks sorted by dividend yield (never a stock's market)
 }
 
 @Serializable
@@ -32,7 +33,11 @@ data class StockPick(
     val name: String = "",                  // short company name
     val spark: List<Double> = emptyList(),  // last ~30 closes for the mini chart
     val resistance: Double = 0.0,           // highest close of the previous 20 sessions
-    val isBreakout: Boolean = false         // latest price closed above that resistance
+    val isBreakout: Boolean = false,        // latest price closed above that resistance
+    val dividendYield: Double = 0.0,        // % = dividends of last 12 months / price
+    val dividendTtm: Double = 0.0,          // dividends per share paid in last 12 months
+    val lastDivDate: Long = 0L,             // latest ex-dividend date (epoch seconds), 0 = none
+    val lastDivAmount: Double = 0.0
 )
 
 @Serializable

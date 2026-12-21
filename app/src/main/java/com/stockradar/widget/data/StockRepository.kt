@@ -13,6 +13,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -131,7 +133,7 @@ class StockRepository {
     private class HttpStatusException(val code: Int) : Exception("HTTP $code")
 
     private fun fetchSingleStock(host: String, entry: WatchlistEntry): StockPick? {
-        val url = "https://$host/v8/finance/chart/${entry.ticker}?range=3mo&interval=1d"
+        val url = "https://$host/v8/finance/chart/${entry.ticker}?range=1y&interval=1d&events=div"
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
@@ -154,12 +156,37 @@ class StockRepository {
                 ?.mapNotNull { it.jsonPrimitive.doubleOrNull }
                 ?: return null
 
-            return StockScreener.evaluate(
+            // Dividends paid (by ex-date) during the last 12 months.
+            val nowSec = System.currentTimeMillis() / 1000
+            val dividends = result["events"]?.jsonObject
+                ?.get("dividends")?.jsonObject
+                ?.values
+                ?.mapNotNull { ev ->
+                    val o = ev.jsonObject
+                    val amount = o["amount"]?.jsonPrimitive?.doubleOrNull
+                    val date = o["date"]?.jsonPrimitive?.longOrNull
+                    if (amount != null && date != null) date to amount else null
+                }
+                ?.sortedBy { it.first }
+                .orEmpty()
+            val ttm = dividends.filter { nowSec - it.first <= 365L * 86400 }.sumOf { it.second }
+            val price = closes.lastOrNull() ?: return null
+            val yieldPct = if (price > 0) ttm / price * 100.0 else 0.0
+            val last = dividends.lastOrNull()
+
+            val pick = StockScreener.evaluate(
                 ticker = entry.ticker,
                 market = entry.market,
                 closes = closes,
                 highDividendHint = entry.highDividendHint,
-                name = entry.name
+                name = entry.name,
+                dividendYield = yieldPct
+            ) ?: return null
+            return pick.copy(
+                dividendYield = (yieldPct * 100.0).roundToInt() / 100.0,
+                dividendTtm = (ttm * 100.0).roundToInt() / 100.0,
+                lastDivDate = last?.first ?: 0L,
+                lastDivAmount = last?.second ?: 0.0
             )
         }
     }

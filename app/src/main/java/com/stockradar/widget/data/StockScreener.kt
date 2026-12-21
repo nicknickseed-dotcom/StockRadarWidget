@@ -16,7 +16,8 @@ object StockScreener {
         market: Market,
         closes: List<Double>,
         highDividendHint: Boolean = false,
-        name: String = ""
+        name: String = "",
+        dividendYield: Double = 0.0
     ): StockPick? {
         if (closes.size < 21) return null
 
@@ -37,6 +38,7 @@ object StockScreener {
         if (rsi14 in 30.0..44.9 && current >= sma50 * 0.97) score += 12
         if (changePct > 0.5) score += 5
         if (rsi14 > 76.0) score -= 12 // Overbought penalty
+        if (dividendYield >= 4.0) score += 4 // Steady dividend payer bonus
 
         val clampedScore = score.coerceIn(40, 99)
 
@@ -45,8 +47,11 @@ object StockScreener {
                 SignalType.BREAKOUT to "ทะลุแนวต้าน 20 วัน • โมเมนตัมเด่น"
             rsi14 < 46.0 && current >= sma50 * 0.95 ->
                 SignalType.VALUE to "ย่อแตะแนวรับ • RSI โซนน่าสะสม"
-            highDividendHint && rsi14 in 40.0..60.0 ->
-                SignalType.DIVIDEND to "หุ้นปันผลเด่น • ราคาทรงตัวแข็งแกร่ง"
+            (dividendYield >= 4.0 || (highDividendHint && dividendYield == 0.0)) && rsi14 in 40.0..60.0 ->
+                SignalType.DIVIDEND to (
+                    if (dividendYield > 0) "ปันผล ${"%.1f".format(dividendYield)}% ต่อปี • ราคาทรงตัว"
+                    else "หุ้นปันผลเด่น • ราคาทรงตัวแข็งแกร่ง"
+                )
             current > sma20 && sma20 >= sma50 ->
                 SignalType.MOMENTUM to "แนวโน้มขาขึ้น • ยืนเหนือ MA20/MA50"
             else ->

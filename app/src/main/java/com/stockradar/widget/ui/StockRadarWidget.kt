@@ -81,6 +81,7 @@ class StockRadarWidget : GlanceAppWidget() {
 
             val filtered = when (selectedMarket) {
                 Market.ALL -> snapshot.picks
+                Market.DIV -> snapshot.picks.filter { it.dividendYield > 0.0 }.sortedByDescending { it.dividendYield }
                 else -> snapshot.picks.filter { it.market == selectedMarket }
             }
 
@@ -179,7 +180,8 @@ class StockRadarWidget : GlanceAppWidget() {
                     maxLines = 1
                 )
                 Text(
-                    text = (if (up) "▲ " else "▼ ") + String.format(Locale.US, "%.2f%%", kotlin.math.abs(stock.changePct)),
+                    text = (if (up) "▲ " else "▼ ") + String.format(Locale.US, "%.2f%%", kotlin.math.abs(stock.changePct)) +
+                        (if (stock.dividendYield >= 1.0) String.format(Locale.US, "  💰%.1f%%", stock.dividendYield) else ""),
                     style = TextStyle(
                         color = if (up) StockWidgetColors.emerald else StockWidgetColors.negativeRed,
                         fontSize = 9.sp,
@@ -317,6 +319,7 @@ class StockRadarWidget : GlanceAppWidget() {
                             Market.ALL -> "ทั้งหมด"
                             Market.TH -> "🇹🇭 ไทย"
                             Market.US -> "🇺🇸 US"
+                            Market.DIV -> "💰 ปันผล"
                         },
                         style = TextStyle(
                             color = if (active) StockWidgetColors.darkOnAccent else StockWidgetColors.textSecondary,
@@ -396,6 +399,29 @@ class StockRadarWidget : GlanceAppWidget() {
                 style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 11.sp),
                 maxLines = 1
             )
+            if (stock.dividendYield > 0.0) {
+                Spacer(GlanceModifier.height(3.dp))
+                Text(
+                    text = dividendLine(stock),
+                    style = TextStyle(color = StockWidgetColors.skyText, fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                    maxLines = 1
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun DividendChip(yieldPct: Double) {
+        Box(
+            modifier = GlanceModifier
+                .background(StockWidgetColors.skySoft)
+                .cornerRadius(6.dp)
+                .padding(horizontal = 5.dp, vertical = 1.dp)
+        ) {
+            Text(
+                text = "💰" + String.format(Locale.US, "%.1f%%", yieldPct),
+                style = TextStyle(color = StockWidgetColors.skyText, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+            )
         }
     }
 
@@ -428,6 +454,10 @@ class StockRadarWidget : GlanceAppWidget() {
                 }
                 Row(verticalAlignment = Alignment.Vertical.CenterVertically) {
                     SignalBadge(stock.signal)
+                    if (stock.dividendYield >= 0.1) {
+                        Spacer(GlanceModifier.width(3.dp))
+                        DividendChip(stock.dividendYield)
+                    }
                     Spacer(GlanceModifier.width(4.dp))
                     Text(
                         text = stock.name,
@@ -573,6 +603,16 @@ class StockRadarWidget : GlanceAppWidget() {
         snapshot.isSampleFallback -> "โหมดตัวอย่าง • ${snapshot.errorMessage ?: snapshot.updatedAtLabel}"
         snapshot.errorMessage != null -> "⚠ ราคาล่าสุด ${snapshot.updatedAtLabel} • ${snapshot.errorMessage}"
         else -> "อัปเดต ${snapshot.updatedAtLabel}"
+    }
+
+    private fun dividendLine(stock: StockPick): String {
+        val base = "💰 ปันผล 12 เดือน " + String.format(Locale.US, "%.2f%%", stock.dividendYield) +
+            " (" + stock.currency + String.format(Locale.US, "%,.2f", stock.dividendTtm) + "/หุ้น)"
+        if (stock.lastDivDate <= 0L) return base
+        val date = java.time.Instant.ofEpochSecond(stock.lastDivDate)
+            .atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("d MMM", Locale("th", "TH")))
+        return "$base • XD ล่าสุด $date"
     }
 
     private fun flag(market: Market): String = if (market == Market.TH) "🇹🇭" else "🇺🇸"

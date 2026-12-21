@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.doubleOrNull
@@ -36,6 +38,10 @@ class StockRepository {
     private val json = Json { ignoreUnknownKeys = true }
 
     companion object {
+        private val HOSTS = listOf("query1.finance.yahoo.com", "query2.finance.yahoo.com")
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36"
+
         // ปรับเพิ่ม/ลดรายชื่อหุ้นไทย (.BK) และหุ้นสหรัฐฯ ได้ตรงนี้
         val DEFAULT_WATCHLIST = listOf(
             // หุ้นไทย (SET)
@@ -56,9 +62,13 @@ class StockRepository {
     }
 
     suspend fun fetchRankedStocks(): WidgetSnapshot = coroutineScope {
+        val limiter = Semaphore(4)
+        val errors = java.util.concurrent.ConcurrentLinkedQueue<String>()
         val results = DEFAULT_WATCHLIST.map { entry ->
             async(Dispatchers.IO) {
-                runCatching { fetchSingleStock(entry) }.getOrNull()
+                limiter.withPermit {
+                    fetchWithFallback(entry) { errors.add(it) }
+                }
             }
         }.awaitAll().filterNotNull()
 
@@ -68,7 +78,8 @@ class StockRepository {
             WidgetSnapshot(
                 picks = sampleFallback(),
                 updatedAtLabel = timeLabel,
-                isSampleFallback = true
+                isSampleFallback = true,
+                errorMessage = errors.firstOrNull() ?: "ไม่ทราบสาเหตุ"
             )
         } else {
             WidgetSnapshot(
@@ -79,15 +90,33 @@ class StockRepository {
         }
     }
 
-    private fun fetchSingleStock(entry: WatchlistEntry): StockPick? {
-        val url = "https://query1.finance.yahoo.com/v8/finance/chart/${entry.ticker}?range=3mo&interval=1d"
+    private fun fetchWithFallback(entry: WatchlistEntry, onError: (String) -> Unit): StockPick? {
+        for (host in HOSTS) {
+            try {
+                val pick = fetchSingleStock(host, entry)
+                if (pick != null) return pick
+                onError("ข้อมูล ${entry.ticker} ไม่ครบ")
+            } catch (e: HttpStatusException) {
+                onError("HTTP ${e.code}")
+            } catch (e: Exception) {
+                onError(e.javaClass.simpleName + (e.message?.let { ": " + it.take(60) } ?: ""))
+            }
+        }
+        return null
+    }
+
+    private class HttpStatusException(val code: Int) : Exception("HTTP $code")
+
+    private fun fetchSingleStock(host: String, entry: WatchlistEntry): StockPick? {
+        val url = "https://$host/v8/finance/chart/${entry.ticker}?range=3mo&interval=1d"
         val req = Request.Builder()
             .url(url)
-            .header("User-Agent", "Mozilla/5.0")
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
             .build()
 
         client.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
+            if (!resp.isSuccessful) throw HttpStatusException(resp.code)
             val body = resp.body?.string() ?: return null
             val root = json.parseToJsonElement(body).jsonObject
             val result = root["chart"]?.jsonObject

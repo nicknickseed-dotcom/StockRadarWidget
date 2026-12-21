@@ -72,8 +72,8 @@ class StockRadarWidget : GlanceAppWidget() {
             val size = LocalSize.current
             when {
                 size.width < 220.dp -> CompactLayout(filtered.firstOrNull(), snapshot.updatedAtLabel)
-                size.height < 230.dp -> MediumLayout(filtered.take(3), selectedMarket, snapshot.updatedAtLabel)
-                else -> ExpandedLayout(filtered.take(4), selectedMarket, snapshot.updatedAtLabel, snapshot.isSampleFallback)
+                size.height < 230.dp -> MediumLayout(filtered.take(3), selectedMarket, snapshot.updatedAtLabel, snapshot.errorMessage)
+                else -> ExpandedLayout(filtered.take(4), selectedMarket, snapshot.updatedAtLabel, snapshot.isSampleFallback, snapshot.errorMessage)
             }
         }
     }
@@ -144,7 +144,8 @@ class StockRadarWidget : GlanceAppWidget() {
     private fun MediumLayout(
         picks: List<StockPick>,
         selectedMarket: Market,
-        updatedAt: String
+        updatedAt: String,
+        error: String?
     ) {
         Column(
             modifier = GlanceModifier
@@ -153,7 +154,7 @@ class StockRadarWidget : GlanceAppWidget() {
                 .cornerRadius(26.dp)
                 .padding(12.dp)
         ) {
-            HeaderBar(selectedMarket = selectedMarket, subtitle = null)
+            HeaderBar(selectedMarket = selectedMarket, subtitle = error?.let { "⚠ $it" })
             Spacer(GlanceModifier.height(8.dp))
             if (picks.isEmpty()) {
                 EmptyState()
@@ -171,7 +172,8 @@ class StockRadarWidget : GlanceAppWidget() {
         picks: List<StockPick>,
         selectedMarket: Market,
         updatedAt: String,
-        isSample: Boolean
+        isSample: Boolean,
+        error: String?
     ) {
         Column(
             modifier = GlanceModifier
@@ -182,7 +184,11 @@ class StockRadarWidget : GlanceAppWidget() {
         ) {
             HeaderBar(
                 selectedMarket = selectedMarket,
-                subtitle = if (isSample) "โหมดตัวอย่าง • $updatedAt" else "อัปเดต $updatedAt"
+                subtitle = when {
+                    isSample -> "โหมดตัวอย่าง • ${error ?: updatedAt}"
+                    error != null -> "⚠ ราคาเก่า • $error"
+                    else -> "อัปเดต $updatedAt"
+                }
             )
             Spacer(GlanceModifier.height(10.dp))
 
@@ -219,7 +225,8 @@ class StockRadarWidget : GlanceAppWidget() {
                 if (subtitle != null) {
                     Text(
                         text = subtitle,
-                        style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp)
+                        style = TextStyle(color = StockWidgetColors.textSecondary, fontSize = 10.sp),
+                        maxLines = 1
                     )
                 }
             }

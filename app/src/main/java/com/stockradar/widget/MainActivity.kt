@@ -20,6 +20,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.lifecycleScope
+import com.stockradar.widget.data.SnapshotUpdater
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,18 +34,34 @@ import com.stockradar.widget.ui.StockRadarWidgetReceiver
 import com.stockradar.widget.worker.StockSyncWorker
 
 class MainActivity : ComponentActivity() {
+
+    private val status = mutableStateOf("")
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StockSyncWorker.schedulePeriodic(this)
-        StockSyncWorker.triggerNow(this)
 
         setContent {
             SetupScreen(
+                status = status.value,
                 onPinWidget = { pinWidgetToHome() },
-                onRefreshNow = {
-                    StockSyncWorker.triggerNow(this)
-                    Toast.makeText(this, "กำลังดึงราคาหุ้นล่าสุด...", Toast.LENGTH_SHORT).show()
-                }
+                onRefreshNow = { refreshInForeground() }
+            )
+        }
+        refreshInForeground()
+    }
+
+    // Fetch while the app is on screen, so OEM background-network limits don't apply.
+    private fun refreshInForeground() {
+        status.value = "กำลังดึงราคาหุ้นล่าสุด..."
+        lifecycleScope.launch {
+            val snapshot = runCatching { SnapshotUpdater.refresh(this@MainActivity) }
+            status.value = snapshot.fold(
+                onSuccess = {
+                    if (it.isSampleFallback) "ดึงราคาไม่สำเร็จ: ${it.errorMessage}"
+                    else "อัปเดตแล้ว ${it.picks.size} ตัว • ${it.updatedAtLabel}"
+                },
+                onFailure = { "เกิดข้อผิดพลาด: ${it.javaClass.simpleName} ${it.message.orEmpty().take(80)}" }
             )
         }
     }
@@ -63,6 +83,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SetupScreen(
+    status: String,
     onPinWidget: () -> Unit,
     onRefreshNow: () -> Unit
 ) {
@@ -112,6 +133,10 @@ private fun SetupScreen(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("รีเฟรชข้อมูลหุ้นตอนนี้", color = Color(0xFFF8FAFC), fontSize = 14.sp)
+        }
+        if (status.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text(text = status, color = Color(0xFF94A3B8), fontSize = 13.sp)
         }
     }
 }

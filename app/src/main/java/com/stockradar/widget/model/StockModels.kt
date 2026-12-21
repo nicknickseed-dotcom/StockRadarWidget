@@ -35,5 +35,6 @@ data class StockPick(
 data class WidgetSnapshot(
     val picks: List<StockPick> = emptyList(),
     val updatedAtLabel: String = "--:--",
-    val isSampleFallback: Boolean = false
+    val isSampleFallback: Boolean = false,
+    val errorMessage: String? = null
 )

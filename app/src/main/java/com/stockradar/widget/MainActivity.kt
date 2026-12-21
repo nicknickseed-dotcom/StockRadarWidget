@@ -1,8 +1,13 @@
 package com.stockradar.widget
 
 import android.appwidget.AppWidgetManager
+import android.annotation.SuppressLint
 import android.content.ComponentName
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -36,6 +41,7 @@ import com.stockradar.widget.worker.StockSyncWorker
 class MainActivity : ComponentActivity() {
 
     private val status = mutableStateOf("")
+    private val backgroundAllowed = mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +51,9 @@ class MainActivity : ComponentActivity() {
             SetupScreen(
                 status = status.value,
                 version = appVersion(),
+                backgroundAllowed = backgroundAllowed.value,
+                onAllowBackground = { requestBackgroundUpdates() },
+                onOpenAppSettings = { openAppSettings() },
                 onPinWidget = { pinWidgetToHome() },
                 onRefreshNow = { refreshInForeground() }
             )
@@ -65,6 +74,34 @@ class MainActivity : ComponentActivity() {
                 onFailure = { "เกิดข้อผิดพลาด: ${it.javaClass.simpleName} ${it.message.orEmpty().take(80)}" }
             )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backgroundAllowed.value = isIgnoringBatteryOptimizations()
+    }
+
+    private fun isIgnoringBatteryOptimizations(): Boolean =
+        (getSystemService(POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(packageName)
+
+    // Shows the system "Allow app to always run in background?" dialog.
+    @SuppressLint("BatteryLife")
+    private fun requestBackgroundUpdates() {
+        val request = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+            .setData(Uri.parse("package:$packageName"))
+        val ok = runCatching { startActivity(request) }.isSuccess
+        if (!ok) openAppSettings()
+    }
+
+    private fun openAppSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(Uri.parse("package:$packageName"))
+        runCatching { startActivity(intent) }
+        Toast.makeText(
+            this,
+            "เลือก การใช้แบตเตอรี่ → เปิด อนุญาตกิจกรรมเบื้องหลัง",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     private fun appVersion(): String =
@@ -89,6 +126,9 @@ class MainActivity : ComponentActivity() {
 private fun SetupScreen(
     status: String,
     version: String,
+    backgroundAllowed: Boolean,
+    onAllowBackground: () -> Unit,
+    onOpenAppSettings: () -> Unit,
     onPinWidget: () -> Unit,
     onRefreshNow: () -> Unit
 ) {
@@ -138,6 +178,35 @@ private fun SetupScreen(
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("รีเฟรชข้อมูลหุ้นตอนนี้", color = Color(0xFFF8FAFC), fontSize = 14.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (backgroundAllowed) {
+            Text(
+                text = "✓ อนุญาตอัปเดตเบื้องหลังแล้ว",
+                color = Color(0xFF10B981),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(4.dp))
+            OutlinedButton(
+                onClick = onOpenAppSettings,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text("ตั้งค่าแอปเพิ่มเติม (สำหรับ OPPO)", color = Color(0xFF94A3B8), fontSize = 13.sp)
+            }
+        } else {
+            Button(
+                onClick = onAllowBackground,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFF59E0B),
+                    contentColor = Color(0xFF1F1300)
+                )
+            ) {
+                Text("อนุญาตให้อัปเดตราคาเบื้องหลัง", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
         }
         if (status.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))

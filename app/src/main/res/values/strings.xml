@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stock Radar</string>
+    <string name="widget_name">Stock Radar (SET + US)</string>
+    <string name="widget_description">คัดกรองหุ้นไทยและสหรัฐฯ ที่น่าจับตา พร้อมคะแนน Radar Score ดูง่ายบนหน้าจอโฮม</string>
+</resources>

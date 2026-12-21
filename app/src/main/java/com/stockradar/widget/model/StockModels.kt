@@ -1,0 +1,39 @@
+package com.stockradar.widget.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class Market(val labelTh: String) {
+    ALL("ทั้งหมด"),
+    TH("ไทย"),
+    US("US")
+}
+
+@Serializable
+enum class SignalType(val badge: String) {
+    BREAKOUT("BREAKOUT"),
+    MOMENTUM("MOMENTUM"),
+    VALUE("VALUE DIP"),
+    DIVIDEND("DIVIDEND")
+}
+
+@Serializable
+data class StockPick(
+    val ticker: String,          // e.g. "ADVANC.BK" or "NVDA"
+    val displaySymbol: String,   // e.g. "ADVANC" or "NVDA"
+    val market: Market,          // TH or US
+    val price: Double,
+    val currency: String,        // "฿" or "$"
+    val changePct: Double,
+    val score: Int,              // 0..100 Radar Score
+    val signal: SignalType,
+    val reasonTh: String,
+    val rsi14: Double
+)
+
+@Serializable
+data class WidgetSnapshot(
+    val picks: List<StockPick> = emptyList(),
+    val updatedAtLabel: String = "--:--",
+    val isSampleFallback: Boolean = false
+)
